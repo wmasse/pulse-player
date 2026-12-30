@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Pulse Player</title>
+<style>
+:root{--ink:#07060a;--panel:rgba(16,14,20,.78);--line:rgba(255,255,255,.14);--text:#f2eef6;--dim:rgba(242,238,246,.62);--accent:rgb(255,107,53);
+  --display:"Bahnschrift","Segoe UI Variable Display","Segoe UI",sans-serif;--body:"Segoe UI Variable Text","Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--text);font:400 14px/1.4 var(--body);user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+body.design-dj #gl{display:none}
+.ui{transition:opacity .35s}
+body.idle .ui{opacity:0;pointer-events:none}
+body.idle{cursor:none}
+#top{position:fixed;inset:0 0 auto 0;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,0));-webkit-app-region:drag}
+#top button,#top .seg{-webkit-app-region:no-drag}
+.brand{font:600 14px var(--display);letter-spacing:.04em;margin-right:auto;padding-left:4px}
+button{font:600 13px var(--body);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;backdrop-filter:blur(8px)}
+button:hover{border-color:rgba(255,255,255,.4)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex}
+.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button[aria-pressed=true]{background:var(--accent);color:#120a06;border-color:transparent}
+.sq{width:34px;padding:7px 0;text-align:center}
+#now{position:fixed;left:28px;bottom:26px;display:flex;align-items:center;gap:16px;max-width:min(560px,70vw);text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#art{width:72px;height:72px;border-radius:8px;object-fit:cover;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#title{font:600 24px/1.15 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(460px,56vw)}
+#artist{color:var(--dim);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(460px,56vw)}
+#prog{display:flex;align-items:center;gap:10px;margin-top:8px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+#bar{width:240px;height:3px;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--accent)}
+body.design-dj #now{display:none}
+#transport{position:fixed;right:28px;bottom:30px;display:flex;gap:8px}
+#transport button{width:46px;height:46px;padding:0;border-radius:50%;display:grid;place-items:center}
+#transport #play{width:56px;height:56px;background:var(--accent);border-color:transparent;color:#120a06}
+#transport svg{width:20px;height:20px;fill:currentColor}
+body.design-dj #transport{left:50%;right:auto;bottom:14px;transform:translateX(-50%)}
+#msg{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:13px;max-width:80vw;text-align:center}
+#msg:empty{display:none}
+#keys{position:fixed;right:14px;top:58px;color:var(--dim);font-size:12px;text-align:right;line-height:1.7;text-shadow:0 1px 6px #000}
+/* gaming mode: a small always-on-top tile */
+body.mode-gaming .brand,body.mode-gaming #designs,body.mode-gaming #colors,body.mode-gaming #min,body.mode-gaming #keys{display:none}
+body.mode-gaming #top{padding:6px;gap:6px;justify-content:flex-end}
+body.mode-gaming #top button{padding:3px 7px;font-size:11px}
+body.mode-gaming .sq{width:24px}
+body.mode-gaming #now{left:10px;bottom:8px;gap:8px}
+body.mode-gaming #art{width:34px;height:34px;border-radius:4px}
+body.mode-gaming #title{font-size:13px;max-width:200px}
+body.mode-gaming #artist{font-size:11px;max-width:200px}
+body.mode-gaming #prog{display:none}
+body.mode-gaming #transport{right:8px;bottom:8px;gap:4px;left:auto;transform:none}
+body.mode-gaming #transport button,body.mode-gaming #transport #play{width:28px;height:28px}
+body.mode-gaming #transport svg{width:12px;height:12px}
+body.mode-gaming #msg{top:36px;font-size:11px;padding:4px 8px}
+</style>
+</head>
+<body class="mode-standard design-plasma">
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="c2" role="img" aria-label="Visuals that move with the music"></canvas>
+
+<div id="top" class="ui">
+  <span class="brand">PULSE PLAYER</span>
+  <div class="seg" id="designs" role="group" aria-label="Design">
+    <button type="button" data-design="plasma">Plasma core</button><button type="button" data-design="dj">DJ booth</button>
+  </div>
+  <div class="seg" id="modes" role="group" aria-label="Mode">
+    <button type="button" data-mode="standard">Standard</button><button type="button" data-mode="immersion">Full immersion</button><button type="button" data-mode="gaming">Gaming</button>
+  </div>
+  <button type="button" id="colors">Colors: Ember</button>
+  <button type="button" id="min" class="sq" aria-label="Minimize">&#8211;</button>
+  <button type="button" id="close" class="sq" aria-label="Close">&#10005;</button>
+</div>
+<div id="keys" class="ui">Space play or pause &middot; arrows skip<br>1 2 3 modes &middot; V design &middot; C colors<br>Ctrl+Alt+1/2/3 work from inside a game</div>
+
+<div id="now">
+  <img id="art" alt="">
+  <div>
+    <div id="title">Nothing playing</div>
+    <div id="artist">Start a song in Spotify</div>
+    <div id="prog"><div id="bar"><i></i></div><span id="time"></span></div>
+  </div>
+</div>
+<div id="transport" class="ui">
+  <button type="button" id="prev" aria-label="Previous song"><svg viewBox="0 0 20 20"><path d="M4 3h2v14H4zM17 3v14L7 10z"/></svg></button>
+  <button type="button" id="play" aria-label="Play or pause"><svg viewBox="0 0 20 20"><path id="playicon" d="M5 3l12 7-12 7z"/></svg></button>
+  <button type="button" id="next" aria-label="Next song"><svg viewBox="0 0 20 20"><path d="M14 3h2v14h-2zM3 3v14l10-7z"/></svg></button>
+</div>
+<div id="msg" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="dj.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

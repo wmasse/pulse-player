@@ -1,0 +1,52 @@
+{
+  "name": "pulse-player",
+  "version": "1.0.0",
+  "description": "A custom music player face for Spotify with visuals that react to the sound",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "electron build/make-icon.js",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Pulse Player",
+  "author": "Pulse Player",
+  "build": {
+    "appId": "app.pulseplayer.desktop",
+    "productName": "Pulse Player",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "media.ps1",
+      "renderer/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Pulse Player"
+    }
+  }
+}
