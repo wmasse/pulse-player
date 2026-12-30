@@ -47,7 +47,7 @@ function startHelper() {
   });
   helper.on('exit', () => { helper = null; });
 }
-const control = cmd => { if (helper && ['toggle', 'next', 'prev'].includes(cmd)) helper.stdin.write(cmd + '\n'); };
+const control = cmd => { if (helper && /^(toggle|next|prev|vol [01](\.\d{1,4})?|seek \d{1,6}(\.\d{1,3})?)$/.test(String(cmd))) helper.stdin.write(cmd + '\n'); };
 
 function createWindow() {
   win = new BrowserWindow({

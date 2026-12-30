@@ -34,7 +34,7 @@ function cropCover(img) {
   return cv;
 }
 function applyColors() {
-  T.c = coverColors && T.coverPal ? T.coverPal : EMBER;
+  T.c = (coverColors && T.coverPal ? T.coverPal : EMBER).map(c => hueRot(c, dj.fx[2] * 360));
   document.documentElement.style.setProperty('--accent', rgb(T.c[0]));
   $('colors').textContent = coverColors ? 'Colors: Album cover' : 'Colors: Ember';
 }
@@ -51,6 +51,7 @@ function onMedia(m) {
   if (m.thumb) {
     const img = new Image(); img.onload = () => { const cv = cropCover(img); T.art = cv; T.coverPal = extractPal(cv); applyColors(); $('art').src = cv.toDataURL(); }; img.src = m.thumb;
   } else if (m.thumb === '') { T.art = TR[0].art; T.coverPal = null; applyColors(); $('art').src = fallbackArt; }
+  if (typeof m.vol === 'number' && m.vol >= 0 && !grab && xfGain() > .05 && Math.abs(m.vol - dj.vol * xfGain()) > .02) dj.vol = clamp(m.vol / xfGain());
   media = { pos: m.pos || 0, dur: m.dur || 0, at: performance.now(), playing: !!m.playing };
   paint();
 }
@@ -179,7 +180,67 @@ function drawPlasmaOverlay(w, h) {
 }
 
 /* ---------- DJ booth ---------- */
-const DJ = DES[0], djS = {}; DJ.init(djS);
+// What the DJ controls are set to. EQ, lights, wave, color and react change the visuals; vol and the crossfader change Spotify's real volume.
+const DJ_DEFAULT = { eq: [.5, .5, .5], fx: [.5, .5, 0], react: .5 };
+const dj = { eq: [.5, .5, .5], fx: [.5, .5, 0], react: .5, xf: 0, vol: 1, drag: null };
+try { const s = JSON.parse(store.get('dj', '{}')); for (const k of ['eq', 'fx']) if (Array.isArray(s[k]) && s[k].length === 3) dj[k] = s[k].map(v => clamp(+v || 0)); if (typeof s.react === 'number') dj.react = clamp(s.react); } catch { }
+const saveDJ = () => store.set('dj', JSON.stringify({ eq: dj.eq, fx: dj.fx, react: dj.react }));
+const DJ = DES[0], djS = { ui: dj }; DJ.init(djS);
+const xfGain = () => dj.xf <= .5 ? 1 : (1 - dj.xf) * 2;         // sliding toward the empty deck B fades Spotify out
+let volAt = 0, volT = null;
+function sendVol() { const go = () => { volAt = performance.now(); volT = null; player.control('vol ' + (dj.vol * xfGain()).toFixed(3)); }; if (performance.now() - volAt > 50) go(); else if (!volT) volT = setTimeout(go, 50); }
+function hueRot(c, deg) {
+  if (!deg) return c; const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), [r, g, b] = c;
+  return [r * (.213 + cs * .787 - sn * .213) + g * (.715 - cs * .715 - sn * .715) + b * (.072 - cs * .072 + sn * .928),
+    r * (.213 - cs * .213 + sn * .143) + g * (.715 + cs * .285 + sn * .140) + b * (.072 - cs * .072 - sn * .283),
+    r * (.213 - cs * .213 - sn * .787) + g * (.715 - cs * .715 + sn * .715) + b * (.072 + cs * .928 + sn * .072)].map(v => clamp(v, 0, 255));
+}
+function djHit(x, y) {
+  for (let i = 0; i < 3; i++) { if (Math.hypot(x - 418, y - (270 + i * 56)) < 23) return { k: 'eq', i }; if (Math.hypot(x - 542, y - (270 + i * 56)) < 23) return { k: 'fx', i }; }
+  if (x > 404 && x < 558 && y > 444 && y < 488) return { k: 'xf' };
+  if (Math.abs(x - 48) < 18 && y > 228 && y < 446) return { k: 'vol' };
+  if (Math.abs(x - 912) < 18 && y > 228 && y < 446) return { k: 'react' };
+  if (Math.hypot(x - 205, y - 336) < 136) return { k: 'deckA', cx: 205 };
+  if (Math.hypot(x - 755, y - 336) < 136) return { k: 'deckB', cx: 755 };
+  return null;
+}
+function toBooth(e) { const w = innerWidth, h = innerHeight, s = Math.min(w / W, h / H); return [(e.clientX - (w - W * s) / 2) / s, (e.clientY - (h - H * s) / 2) / s]; }
+let grab = null;
+function djSet(h, x, y) {
+  if (h.k === 'eq' || h.k === 'fx') { dj[h.k][h.i] = clamp(grab.v0 - (y - grab.y0) / 110); if (h.k === 'fx' && h.i === 2) applyColors(); }
+  else if (h.k === 'xf') { dj.xf = clamp((x - 429) / 110); sendVol(); }
+  else if (h.k === 'vol') { dj.vol = clamp(1 - (y - 252) / 180); sendVol(); }
+  else if (h.k === 'react') dj.react = clamp(1 - (y - 252) / 180);
+  else {
+    const ang = Math.atan2(y - 336, x - h.cx); let d = ang - grab.ang; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; grab.ang = ang; grab.total += d; grab.moved += Math.abs(d);
+    const now = performance.now(), dt = Math.max(.004, (now - grab.at) / 1000); grab.at = now;
+    if (h.k === 'deckA') djS.rot += d; else { djS.rotB += d; djS.vB = clamp(d / dt, -25, 25); }
+  }
+}
+c2.addEventListener('pointerdown', e => {
+  if (design !== 'dj' || e.button !== 0) return; const [x, y] = toBooth(e), h = djHit(x, y); if (!h) return;
+  try { c2.setPointerCapture(e.pointerId); } catch { } c2.style.cursor = 'grabbing';
+  grab = { h, y0: y, v0: h.k === 'eq' || h.k === 'fx' ? dj[h.k][h.i] : 0, ang: Math.atan2(y - 336, x - (h.cx || 0)), total: 0, moved: 0, at: performance.now() };
+  if (h.k.startsWith('deck')) { dj.drag = h.k; if (h.k === 'deckB') djS.vB = 0; } else djSet(h, x, y);
+});
+c2.addEventListener('pointermove', e => {
+  if (design !== 'dj') { c2.style.cursor = ''; return; } const [x, y] = toBooth(e);
+  if (grab) djSet(grab.h, x, y); else c2.style.cursor = djHit(x, y) ? 'grab' : '';
+});
+const djRelease = () => {
+  if (!grab) return; const g = grab; grab = null; dj.drag = null; c2.style.cursor = '';
+  if (g.h.k === 'deckA') {
+    if (g.moved < .06) player.control('toggle');                                  // a tap on the playing deck plays or pauses
+    else if (media.dur) { const to = clamp(songClock() + g.total / TAU * 5, 0, Math.max(0, media.dur - 1)); media.pos = to; media.at = performance.now(); player.control('seek ' + to.toFixed(2)); }
+  }
+  saveDJ();
+};
+c2.addEventListener('pointerup', djRelease); c2.addEventListener('pointercancel', djRelease);
+c2.addEventListener('dblclick', e => {
+  if (design !== 'dj') return; const h = djHit(...toBooth(e)); if (!h) return;
+  if (h.k === 'eq' || h.k === 'fx') { dj[h.k][h.i] = DJ_DEFAULT[h.k][h.i]; applyColors(); } else if (h.k === 'react') dj.react = .5; else if (h.k === 'xf') { dj.xf = 0; sendVol(); }
+  saveDJ();
+});
 function drawDJ(w, h) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
   ctx.fillStyle = '#09090b'; ctx.fillRect(0, 0, w, h);
@@ -191,7 +252,7 @@ function drawDJ(w, h) {
   for (let i = 0; i < 6; i++) {
     const x0 = 80 + i * 160, a = Math.PI / 2 + Math.sin(A.t * .6 + i * 1.3) * .5 + (i % 2 ? 1 : -1) * A.kick * .18, len = 660, hw = 22 + A.bass * 22;
     const x1 = x0 + Math.cos(a) * len, y1 = -20 + Math.sin(a) * len, g = ctx.createLinearGradient(x0, -20, x1, y1), col = pal(T, i / 5);
-    g.addColorStop(0, rgb(col, .07 + A.energy * .1 + A.kick * .06)); g.addColorStop(1, rgb(col, 0)); ctx.fillStyle = g;
+    g.addColorStop(0, rgb(col, (.07 + A.energy * .1 + A.kick * .06) * (.3 + dj.fx[0] * 1.4))); g.addColorStop(1, rgb(col, 0)); ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(x0 - 5, -20); ctx.lineTo(x0 + 5, -20); ctx.lineTo(x1 + Math.sin(a) * hw, y1 - Math.cos(a) * hw); ctx.lineTo(x1 - Math.sin(a) * hw, y1 + Math.cos(a) * hw); ctx.fill();
   }
   const g = ctx.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 620); g.addColorStop(0, rgb(T.c[0], 0)); g.addColorStop(1, rgb(T.c[0], .04 + A.kick * .2)); ctx.fillStyle = g; ctx.fillRect(-200, -100, W + 400, H + 200);
@@ -217,12 +278,17 @@ function onMode(m) {
   resize(); wake();
 }
 let last = performance.now(), hudAt = 0;
+const Fsm = A.F, Fout = new Float32Array(96);
 function frame(now) {
   requestAnimationFrame(frame);
   const cap = FPS[mode]; if (cap && now - last < 1000 / cap - 2) return;
   const dt = Math.min(.1, (now - last) / 1000); last = now; A.dt = dt; A.t += dt;
   const pos = songClock();
+  A.F = Fsm;
   if (live && !DEMO) liveAudio(dt); else { simAudio(dt); if (T.real) songClock(); }
+  const gl = dj.eq[2] * 2, gm = dj.eq[1] * 2, gh = dj.eq[0] * 2, rc = .3 + dj.react * 1.4;
+  for (let i = 0; i < 96; i++) Fout[i] = clamp(Fsm[i] * (i < 10 ? gl : i < 50 ? gm : gh) * rc, 0, 1.25);
+  A.F = Fout;
   bands();
   if (design === 'dj') { DJ.tick(A, djS, T); drawDJ(c2.width, c2.height); } else { drawPlasmaGL(); drawPlasmaOverlay(c2.width, c2.height); }
   if (now - hudAt > 250) { hudAt = now; $('bar').firstElementChild.style.width = (A.prog * 100).toFixed(1) + '%'; $('time').textContent = media.dur ? `${fmt(pos)} / ${fmt(media.dur)}` : ''; }

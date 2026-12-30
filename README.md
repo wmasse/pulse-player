@@ -1,4 +1,4 @@
-# Pulse Player
+﻿# Pulse Player
 
 A custom player face for Spotify on Windows. Spotify keeps playing the music; Pulse Player shows the song and draws visuals that move with the sound coming out of your PC.
 
@@ -18,6 +18,22 @@ A custom player face for Spotify on Windows. Spotify keeps playing the music; Pu
 `Ctrl+Alt+1/2/3` switch modes from inside a game. `Ctrl+Alt+V` switches design.
 
 Other keys: `V` design, `C` ember colors or album-cover colors, `Space` play or pause, arrow keys skip, `Esc` back to standard.
+
+## DJ booth controls
+
+Everything on the booth can be dragged. Double-click a knob to reset it.
+
+| Control | What it changes |
+|---|---|
+| VOL fader | Spotify's real volume in Windows |
+| Crossfader | Sliding toward deck B fades Spotify out |
+| Deck A | Drag to jump forward or back in the song, tap to play or pause |
+| Deck B | Spins when flicked (visual only) |
+| HI, MID, LOW | How strongly treble, mids and bass move the visuals |
+| LIGHTS, WAVE, COLOR | Light brightness, sound-wave height and a color shift |
+| REACT fader | Overall intensity of the visuals |
+
+The visual settings also apply to Plasma core.
 
 ## Run it
 
