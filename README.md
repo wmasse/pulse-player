@@ -1,4 +1,4 @@
-﻿# Pulse Player
+# Pulse Player
 
 A custom player face for Spotify on Windows. Spotify keeps playing the music; Pulse Player shows the song and draws visuals that move with the sound coming out of your PC.
 
@@ -19,21 +19,17 @@ A custom player face for Spotify on Windows. Spotify keeps playing the music; Pu
 
 Other keys: `V` design, `C` ember colors or album-cover colors, `Space` play or pause, arrow keys skip, `Esc` back to standard.
 
-## DJ booth controls
+## DJ booth
 
-Everything on the booth can be dragged. Double-click a knob to reset it.
+A two-deck mixer. Hover over any control and the TIP bar at the bottom says what it does and what to do next.
 
-| Control | What it changes |
-|---|---|
-| VOL fader | Spotify's real volume in Windows |
-| Crossfader | Sliding toward deck B fades Spotify out |
-| Deck A | Drag to jump forward or back in the song, tap to play or pause |
-| Deck B | Spins when flicked (visual only) |
-| HI, MID, LOW | How strongly treble, mids and bass move the visuals |
-| LIGHTS, WAVE, COLOR | Light brightness, sound-wave height and a color shift |
-| REACT fader | Overall intensity of the visuals |
-
-The visual settings also apply to Plasma core.
+- **Your music**: add a folder of your own song files (MP3, WAV, FLAC, M4A) and load them onto deck A or B. The app finds each song's BPM.
+- **Per deck**: play, cue, sync, speed, key lock, brake, 4 hot cues, beat loops, beat jump, echo, reverb and flanger, a draggable platter, a scrolling wave with beat marks and a clickable overview of the song.
+- **Mixer**: high, mid, low and filter per deck, volume faders, crossfader, master, auto mix and recording.
+- **Sampler**: air horn, siren, laser, clap, kick and riser pads.
+- **Spotify through the mixer**: with the free VB-CABLE virtual audio cable installed, the app moves Spotify's sound into the mixer when it opens (so EQ, filter and effects work on it) and back to the normal output when it closes.
+- **Spotify** plays live on deck A. Play, jump, hot cues, volume and the crossfader work on it. Spotify only lets rekordbox, Serato and djay load its songs onto decks, so speed, loops, EQ, filter and effects need a song from Your music, unless Spotify's sound is routed through a virtual audio cable ("Mix Spotify for real").
+- In gaming mode the booth shows as a small visual only.
 
 ## Run it
 

@@ -51,6 +51,7 @@ function onMedia(m) {
   if (m.thumb) {
     const img = new Image(); img.onload = () => { const cv = cropCover(img); T.art = cv; T.coverPal = extractPal(cv); applyColors(); $('art').src = cv.toDataURL(); }; img.src = m.thumb;
   } else if (m.thumb === '') { T.art = TR[0].art; T.coverPal = null; applyColors(); $('art').src = fallbackArt; }
+  if (typeof m.vol === 'number' && m.vol >= 0) dj.known = true;
   if (typeof m.vol === 'number' && m.vol >= 0 && !grab && xfGain() > .05 && Math.abs(m.vol - dj.vol * xfGain()) > .02) dj.vol = clamp(m.vol / xfGain());
   media = { pos: m.pos || 0, dur: m.dur || 0, at: performance.now(), playing: !!m.playing };
   paint();
@@ -182,13 +183,12 @@ function drawPlasmaOverlay(w, h) {
 /* ---------- DJ booth ---------- */
 // What the DJ controls are set to. EQ, lights, wave, color and react change the visuals; vol and the crossfader change Spotify's real volume.
 const DJ_DEFAULT = { eq: [.5, .5, .5], fx: [.5, .5, 0], react: .5 };
-const dj = { eq: [.5, .5, .5], fx: [.5, .5, 0], react: .5, xf: 0, vol: 1, drag: null };
-try { const s = JSON.parse(store.get('dj', '{}')); for (const k of ['eq', 'fx']) if (Array.isArray(s[k]) && s[k].length === 3) dj[k] = s[k].map(v => clamp(+v || 0)); if (typeof s.react === 'number') dj.react = clamp(s.react); } catch { }
+const dj = { eq: [.5, .5, .5], fx: [.5, .5, 0], react: .5, xf: .5, vol: 1, drag: null };
 const saveDJ = () => store.set('dj', JSON.stringify({ eq: dj.eq, fx: dj.fx, react: dj.react }));
 const DJ = DES[0], djS = { ui: dj }; DJ.init(djS);
 const xfGain = () => dj.xf <= .5 ? 1 : (1 - dj.xf) * 2;         // sliding toward the empty deck B fades Spotify out
 let volAt = 0, volT = null;
-function sendVol() { const go = () => { volAt = performance.now(); volT = null; player.control('vol ' + (dj.vol * xfGain()).toFixed(3)); }; if (performance.now() - volAt > 50) go(); else if (!volT) volT = setTimeout(go, 50); }
+function sendVol() { const go = () => { volAt = performance.now(); volT = null; player.baseVol(dj.vol); player.control('vol ' + (dj.vol * xfGain()).toFixed(3)); }; if (performance.now() - volAt > 50) go(); else if (!volT) volT = setTimeout(go, 50); }
 function hueRot(c, deg) {
   if (!deg) return c; const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), [r, g, b] = c;
   return [r * (.213 + cs * .787 - sn * .213) + g * (.715 - cs * .715 - sn * .715) + b * (.072 - cs * .072 + sn * .928),
@@ -290,7 +290,7 @@ function frame(now) {
   for (let i = 0; i < 96; i++) Fout[i] = clamp(Fsm[i] * (i < 10 ? gl : i < 50 ? gm : gh) * rc, 0, 1.25);
   A.F = Fout;
   bands();
-  if (design === 'dj') { DJ.tick(A, djS, T); drawDJ(c2.width, c2.height); } else { drawPlasmaGL(); drawPlasmaOverlay(c2.width, c2.height); }
+  if (design === 'dj') { DJ.tick(A, djS, T); if (mode === 'gaming' || !window.MXUI) drawDJ(c2.width, c2.height); else MXUI.frame(now); } else { drawPlasmaGL(); drawPlasmaOverlay(c2.width, c2.height); }
   if (now - hudAt > 250) { hudAt = now; $('bar').firstElementChild.style.width = (A.prog * 100).toFixed(1) + '%'; $('time').textContent = media.dur ? `${fmt(pos)} / ${fmt(media.dur)}` : ''; }
 }
 
@@ -306,6 +306,7 @@ $('min').onclick = () => player.window('min'); $('close').onclick = () => player
 $('prev').onclick = () => player.control('prev'); $('next').onclick = () => player.control('next'); $('play').onclick = () => player.control('toggle');
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return; wake();
+  if (design === 'dj' && mode !== 'gaming' && e.target.closest && e.target.closest('#mixer')) return;   // keys typed on the mixer belong to its controls
   const k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); player.control('toggle'); }
   else if (k === 'arrowright') player.control('next'); else if (k === 'arrowleft') player.control('prev');

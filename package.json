@@ -1,6 +1,6 @@
 {
   "name": "pulse-player",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A custom music player face for Spotify with visuals that react to the sound",
   "main": "main.js",
   "private": true,

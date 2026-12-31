@@ -1,5 +1,6 @@
 # Reads what Spotify is playing from Windows and prints one JSON line whenever it changes.
-# Commands on standard input: toggle, next, prev, "seek <seconds>", "vol <0..1>" (Spotify's own volume in Windows).
+# Commands on standard input: toggle, next, prev, "seek <seconds>", "vol <0..1>" (Spotify's own volume in Windows),
+# "route cable" / "route default" (send Spotify's sound into the VB-CABLE virtual cable, or back to the normal output).
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -29,6 +30,48 @@ public static class Vol {
   }
   public static float Get() { float r = -1; try { Each(v => { float x; v.GetMasterVolume(out x); if (x > r) r = x; }); } catch {} return r; }
   public static void Set(float level) { Guid g = Guid.Empty; try { Each(v => v.SetMasterVolume(Math.Max(0, Math.Min(1, level)), ref g)); } catch {} }
+}}
+'@
+# Per-app output switching, the same thing the Windows "App volume and device preferences" page does.
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Diagnostics; using System.Collections.Generic;
+namespace PPR {
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DevEnum {}
+[StructLayout(LayoutKind.Sequential)] struct PKEY { public Guid fmtid; public int pid; }
+[StructLayout(LayoutKind.Explicit)] struct PVAR { [FieldOffset(0)] public short vt; [FieldOffset(8)] public IntPtr p; }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevEnum { [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IDevColl c); }
+[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevColl { [PreserveSig] int GetCount(out int n); [PreserveSig] int Item(int i, out IDev d); }
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDev { int Activate(); [PreserveSig] int OpenPropertyStore(int access, out IProps s); [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id); }
+[Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IProps { int GetCount(); int GetAt(); [PreserveSig] int GetValue(ref PKEY k, out PVAR v); }
+[Guid("2a59116d-6c4f-45e0-a74f-707e3fef9258"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+interface IPolicyFactory {
+  int a1(); int a2(); int a3(); int a4(); int a5(); int a6(); int a7(); int a8(); int a9(); int a10(); int a11(); int a12(); int a13(); int a14(); int a15(); int a16(); int a17(); int a18(); int a19();
+  [PreserveSig] int SetPersistedDefaultAudioEndpoint(uint pid, int flow, int role, IntPtr deviceId);
+  [PreserveSig] int GetPersistedDefaultAudioEndpoint(uint pid, int flow, int role, [MarshalAs(UnmanagedType.HString)] out string deviceId);
+}
+public static class Route {
+  [DllImport("combase.dll")] static extern int RoGetActivationFactory(IntPtr cls, ref Guid iid, out IntPtr f);
+  [DllImport("combase.dll")] static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string s, int len, out IntPtr h);
+  [DllImport("combase.dll")] static extern int WindowsDeleteString(IntPtr h);
+  static IPolicyFactory F() { IntPtr h, p; string c = "Windows.Media.Internal.AudioPolicyConfig"; WindowsCreateString(c, c.Length, out h); Guid g = typeof(IPolicyFactory).GUID; int hr = RoGetActivationFactory(h, ref g, out p); WindowsDeleteString(h); if (hr != 0) throw new Exception("factory hr=" + hr.ToString("x")); var o = (IPolicyFactory)Marshal.GetObjectForIUnknown(p); Marshal.Release(p); return o; }
+  public static string CableId() {
+    var en = (IDevEnum)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))); IDevColl c; en.EnumAudioEndpoints(0, 1, out c); int n; c.GetCount(out n);
+    for (int i = 0; i < n; i++) { IDev d; c.Item(i, out d); IProps s; d.OpenPropertyStore(0, out s); var k = new PKEY { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 14 }; PVAR v; s.GetValue(ref k, out v); string name = Marshal.PtrToStringUni(v.p) ?? ""; if (name.StartsWith("CABLE Input")) { string id; d.GetId(out id); return id; } }
+    return null;
+  }
+  public static string Get(uint pid) { string s; int hr = F().GetPersistedDefaultAudioEndpoint(pid, 0, 1, out s); return hr == 0 ? (s ?? "") : "hr=" + hr.ToString("x"); }
+  // Sends every Spotify process to the cable (toCable) or back to the Windows default output.
+  public static string Spotify(bool toCable) {
+    string id = toCable ? CableId() : null; if (toCable && id == null) return "nocable";
+    IntPtr h = IntPtr.Zero; if (id != null) { string full = @"\\?\SWD#MMDEVAPI#" + id + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}"; WindowsCreateString(full, full.Length, out h); }
+    var f = F(); int n = 0;
+    foreach (var p in Process.GetProcessesByName("Spotify")) { if (f.SetPersistedDefaultAudioEndpoint((uint)p.Id, 0, 0, h) == 0) n++; f.SetPersistedDefaultAudioEndpoint((uint)p.Id, 0, 1, h); }
+    if (h != IntPtr.Zero) WindowsDeleteString(h); return "ok " + n;
+  }
 }}
 '@
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -64,11 +107,14 @@ function Get-Thumb($props) {
 $lastKey = ''; $lastState = ''; $tick = 0; $recheck = 0; $lastThumb = $null
 $stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
 $line = $stdin.ReadLineAsync()
+'{"ready":true}'   # from here on, commands are read
 while ($true) {
     while ($line.IsCompleted) {
         $cmd = $line.Result
         if ($null -eq $cmd) { exit }
         if ($cmd -like 'vol *') { [PP.Vol]::Set([single]$cmd.Substring(4)) }
+        elseif ($cmd -eq 'route cable') { try { $null = [PPR.Route]::Spotify($true) } catch { [Console]::Error.WriteLine("route: " + $_.Exception.Message) } }
+        elseif ($cmd -eq 'route default') { try { $null = [PPR.Route]::Spotify($false) } catch { } }
         else {
             $s = Get-Session
             if ($s) {

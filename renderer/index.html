@@ -57,6 +57,7 @@ body.mode-gaming #transport button,body.mode-gaming #transport #play{width:28px;
 body.mode-gaming #transport svg{width:12px;height:12px}
 body.mode-gaming #msg{top:36px;font-size:11px;padding:4px 8px}
 </style>
+<link rel="stylesheet" href="mixer.css">
 </head>
 <body class="mode-standard design-plasma">
 <canvas id="gl" aria-hidden="true"></canvas>
@@ -74,7 +75,7 @@ body.mode-gaming #msg{top:36px;font-size:11px;padding:4px 8px}
   <button type="button" id="min" class="sq" aria-label="Minimize">&#8211;</button>
   <button type="button" id="close" class="sq" aria-label="Close">&#10005;</button>
 </div>
-<div id="keys" class="ui">Space play or pause &middot; arrows skip<br>1 2 3 modes &middot; V design &middot; C colors<br>Ctrl+Alt+1/2/3 work from inside a game<br>DJ booth: drag the knobs, faders and decks</div>
+<div id="keys" class="ui">Space play or pause &middot; arrows skip<br>1 2 3 modes &middot; V design &middot; C colors<br>Ctrl+Alt+1/2/3 work from inside a game</div>
 
 <div id="now">
   <img id="art" alt="">
@@ -89,10 +90,12 @@ body.mode-gaming #msg{top:36px;font-size:11px;padding:4px 8px}
   <button type="button" id="play" aria-label="Play or pause"><svg viewBox="0 0 20 20"><path id="playicon" d="M5 3l12 7-12 7z"/></svg></button>
   <button type="button" id="next" aria-label="Next song"><svg viewBox="0 0 20 20"><path d="M14 3h2v14h-2zM3 3v14l10-7z"/></svg></button>
 </div>
+<div id="mixer"></div>
 <div id="msg" aria-live="polite"></div>
 
 <script src="core.js"></script>
 <script src="dj.js"></script>
 <script src="app.js"></script>
+<script src="mixer.js"></script>
 </body>
 </html>
